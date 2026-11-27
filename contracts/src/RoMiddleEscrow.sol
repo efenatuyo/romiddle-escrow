@@ -138,6 +138,8 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
     uint64 public constant TIMELOCK = 2 days;
     uint256 public constant PAY_GAS = 50_000;
 
+    uint256 public constant MIN_GAS_PER_OBSERVATION = 250_000;
+
     enum Param {
         Signer,
         FeeRecipient,
@@ -334,6 +336,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
         if (observedAt > block.timestamp + MAX_FUTURE_SKEW) revert FutureObservation();
 
         for (uint256 i = 0; i < obs.length; ++i) {
+            if (gasleft() < MIN_GAS_PER_OBSERVATION) break;
             _observe(obs[i], observedAt);
         }
     }
@@ -491,7 +494,9 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
 
     function _send(address token, address to, uint256 amount, uint256 gasLimit) private returns (bool ok) {
         if (token == address(0)) {
-            (ok,) = payable(to).call{value: amount, gas: gasLimit}("");
+            assembly ("memory-safe") {
+                ok := call(gasLimit, to, amount, 0, 0, 0, 0)
+            }
         } else {
             ok = IERC20(token).trySafeTransfer(to, amount);
         }

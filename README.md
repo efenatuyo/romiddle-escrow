@@ -62,7 +62,7 @@ The simulation reads the open orders from the testnet contract and checks them a
 
 ## Where it runs
 
-BNB Chain testnet: [`0xE3e61AD9E4BE276b598a48E1811b5c23fDF68458`](https://testnet.bscscan.com/address/0xE3e61AD9E4BE276b598a48E1811b5c23fDF68458)
+BNB Chain testnet: [`0x86A4A1ffD071B828198a94333be8fFf8E6657187`](https://testnet.bscscan.com/address/0x86A4A1ffD071B828198a94333be8fFf8E6657187)
 
 Testnet only for now. Mainnet comes after an outside audit.
 
