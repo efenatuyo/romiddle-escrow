@@ -85,23 +85,25 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
         uint64 fundedAt;
         uint64 deliveredAt;
         uint64 lastObservedAt;
+
         uint64 privateSince;
         uint64 notDeliveredSince;
         uint64 goneSince;
         uint64 lastNoFillerAt;
+
         address token;
-        address seller;
-        address buyer;
-        uint256 price;
-        uint256 fee;
-        uint256 refundFee;
         uint64 sellerRobloxId;
+        address seller;
         uint64 buyerRobloxId;
+        address buyer;
         uint64 itemAssetId;
+
+        uint128 price;
+        uint128 fee;
+        uint128 refundFee;
         uint64 itemUaid;
         uint64 fillerAssetId;
         uint64 fillerUaid;
-        bytes32 ref;
     }
 
     struct Observation {
@@ -273,16 +275,16 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
         o.token = t.token;
         o.seller = t.seller;
         o.buyer = t.buyer;
-        o.price = t.price;
-        o.fee = t.fee;
-        o.refundFee = t.refundFee;
+
+        o.price = uint128(t.price);
+        o.fee = uint128(t.fee);
+        o.refundFee = uint128(t.refundFee);
         o.sellerRobloxId = t.sellerRobloxId;
         o.buyerRobloxId = t.buyerRobloxId;
         o.itemAssetId = t.itemAssetId;
         o.itemUaid = t.itemUaid;
         o.fillerAssetId = t.fillerAssetId;
         o.fillerUaid = t.fillerUaid;
-        o.ref = t.ref;
         totalEscrowed[t.token] += t.price;
         _open.push(orderId);
         _openIndex[orderId] = _open.length;
@@ -303,7 +305,6 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
         o.token = t.token;
         o.buyer = t.buyer;
         o.seller = t.seller;
-        o.ref = t.ref;
         uint256 keep = amount < t.refundFee ? amount : t.refundFee;
         if (keep != 0) _pay(t.token, feeRecipient, keep);
         if (amount - keep != 0) _pay(t.token, t.buyer, amount - keep);
@@ -509,7 +510,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
 
     function _checkTerms(Terms calldata t) private pure {
         if (t.seller == address(0) || t.buyer == address(0) || t.price == 0) revert BadTerms();
-        if (t.fee > t.price || t.refundFee > t.price) revert BadTerms();
+        if (t.price > type(uint128).max || t.fee > t.price || t.refundFee > t.price) revert BadTerms();
         if (t.warranty != 0 && t.warranty != 1 days && t.warranty != 3 days && t.warranty != 7 days) revert BadTerms();
         if (t.itemUaid == 0 || t.fillerUaid == 0 || t.sellerRobloxId == 0 || t.buyerRobloxId == 0) revert BadTerms();
     }

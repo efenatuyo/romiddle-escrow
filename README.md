@@ -24,6 +24,12 @@ Only Roblox reversing the trade. When Roblox reverses a trade, the item goes bac
 
 It doesn't cover a hacked or banned account, or you selling the item. If your inventory is private, nothing can be proven and the seller is paid when the warranty ends.
 
+## Checks and fees
+
+Every open order is checked once an hour. Something new gets written to the contract right away, at the next hourly check. If nothing changed, nothing is written, except one "still fine" note every 12 hours during a warranty, because a reversal only counts if your small item was seen missing within the last 44 hours.
+
+Writing to the chain costs gas. You pay that as the network fee shown at checkout, so the price you see already covers the whole order.
+
 ## What's here
 
 - `contracts/src/RoMiddleEscrow.sol`: the contract.
@@ -56,7 +62,7 @@ The simulation reads the open orders from the testnet contract and checks them a
 
 ## Where it runs
 
-BNB Chain testnet: [`0x2b7fDc32f1591C018f87F6B3cf7ee4390077801F`](https://testnet.bscscan.com/address/0x2b7fDc32f1591C018f87F6B3cf7ee4390077801F)
+BNB Chain testnet: [`0xE3e61AD9E4BE276b598a48E1811b5c23fDF68458`](https://testnet.bscscan.com/address/0xE3e61AD9E4BE276b598a48E1811b5c23fDF68458)
 
 Testnet only for now. Mainnet comes after an outside audit.
 

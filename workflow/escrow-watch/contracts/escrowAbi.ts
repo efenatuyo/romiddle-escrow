@@ -99,34 +99,14 @@ export const escrowAbi = [
                         "internalType": "address"
                     },
                     {
-                        "name": "seller",
-                        "type": "address",
-                        "internalType": "address"
-                    },
-                    {
-                        "name": "buyer",
-                        "type": "address",
-                        "internalType": "address"
-                    },
-                    {
-                        "name": "price",
-                        "type": "uint256",
-                        "internalType": "uint256"
-                    },
-                    {
-                        "name": "fee",
-                        "type": "uint256",
-                        "internalType": "uint256"
-                    },
-                    {
-                        "name": "refundFee",
-                        "type": "uint256",
-                        "internalType": "uint256"
-                    },
-                    {
                         "name": "sellerRobloxId",
                         "type": "uint64",
                         "internalType": "uint64"
+                    },
+                    {
+                        "name": "seller",
+                        "type": "address",
+                        "internalType": "address"
                     },
                     {
                         "name": "buyerRobloxId",
@@ -134,9 +114,29 @@ export const escrowAbi = [
                         "internalType": "uint64"
                     },
                     {
+                        "name": "buyer",
+                        "type": "address",
+                        "internalType": "address"
+                    },
+                    {
                         "name": "itemAssetId",
                         "type": "uint64",
                         "internalType": "uint64"
+                    },
+                    {
+                        "name": "price",
+                        "type": "uint128",
+                        "internalType": "uint128"
+                    },
+                    {
+                        "name": "fee",
+                        "type": "uint128",
+                        "internalType": "uint128"
+                    },
+                    {
+                        "name": "refundFee",
+                        "type": "uint128",
+                        "internalType": "uint128"
                     },
                     {
                         "name": "itemUaid",
@@ -152,11 +152,6 @@ export const escrowAbi = [
                         "name": "fillerUaid",
                         "type": "uint64",
                         "internalType": "uint64"
-                    },
-                    {
-                        "name": "ref",
-                        "type": "bytes32",
-                        "internalType": "bytes32"
                     }
                 ]
             }

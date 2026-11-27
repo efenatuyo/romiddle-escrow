@@ -8,6 +8,8 @@ import { escrowAbi } from './contracts/escrowAbi';
 
 import { FILLER_ABSENT, FILLER_UNKNOWN, ITEM_HAS, ITEM_NONE, ITEM_UNKNOWN, holdVerdict, itemVerdict, parseCollectiblesPage, parseItemsPage, type CollectiblesPage, type ItemsPage, } from './roblox';
 
+import { STATE_ACTIVE, STATE_DELIVERED, shouldReport } from './report';
+
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 const DECIMAL = /^[1-9][0-9]*$/;
@@ -23,6 +25,7 @@ const shared = {
     maxOrders: z.number().int().min(1).max(40),
     maxItemPages: z.number().int().min(1).max(5),
     maxFillerPages: z.number().int().min(1).max(10),
+    heartbeatHours: z.number().int().min(1).max(40),
 };
 
 const configSchema = z.discriminatedUnion('mode', [
@@ -31,10 +34,6 @@ const configSchema = z.discriminatedUnion('mode', [
 ]);
 
 type Config = z.infer<typeof configSchema>;
-
-const STATE_ACTIVE = 1;
-
-const STATE_DELIVERED = 2;
 
 type Observation = {
     orderId: Hex;
@@ -109,6 +108,8 @@ const observeOrder = (node: NodeRuntime<Config>, state: string, sellerId: string
 type OpenOrder = {
     id: Hex;
     state: number;
+    fillerSeen: boolean;
+    lastNoFillerAt: bigint;
     warranty: bigint;
     deliveredAt: bigint;
     sellerRobloxId: bigint;
@@ -134,6 +135,8 @@ function readOpenOrders(runtime: Runtime<Config>, client: EVMClient): OpenOrder[
     return ids.map((id, i) => ({
         id,
         state: Number(list[i].state),
+        fillerSeen: Boolean(list[i].fillerSeen),
+        lastNoFillerAt: BigInt(list[i].lastNoFillerAt),
         warranty: BigInt(list[i].warranty),
         deliveredAt: BigInt(list[i].deliveredAt),
         sellerRobloxId: BigInt(list[i].sellerRobloxId),
@@ -183,7 +186,7 @@ const onCron = (runtime: Runtime<Config>): string => {
             skipped += 1;
             return;
         }
-        if (codes.seller === ITEM_UNKNOWN && codes.buyer === ITEM_UNKNOWN) {
+        if (!shouldReport(orders[i], codes, observedAt, BigInt(cfg.heartbeatHours) * 3600n)) {
             skipped += 1;
             return;
         }
