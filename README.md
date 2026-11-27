@@ -4,6 +4,18 @@ This is the escrow behind [RoMiddle](https://romiddle.store), a marketplace for 
 
 When you buy from a seller, your payment doesn't go to us or to the seller. It goes into this contract. A Chainlink workflow looks at Roblox's public inventory API and reports what it sees, and the contract pays out based on that. Nobody can pull money out of it or change an outcome, us included. The owner key can pause new orders right away. It can also change the order signer, the fee address and which Chainlink workflow the contract listens to, but each change only takes effect 2 days after it's announced on-chain, and none of them can move money that's already in there.
 
+## Right now: our own oracle, then Chainlink
+
+Until Chainlink switches us on, the reports come from RoMiddle's own oracle
+instead of a group of independent Chainlink nodes. It runs the same checks with
+the same rules, and the contract applies them exactly as it would Chainlink's.
+What that means for you: the oracle can only ever pay an order's own buyer or
+seller, never itself, but until the switch you're trusting it to report what
+Roblox shows. On Solana the reports go through `solana/programs/local_forwarder`,
+which calls the escrow the same way Chainlink's forwarder does, signed by one
+key. The switch to Chainlink is a 2-day timelocked change on the contract, so
+it's public before it happens.
+
 ## How an order goes
 
 1. Before you pay, we check that the seller still has the exact copy, that your inventory is public, and that you own a small limited to put in the trade (Roblox needs an item on both sides).
@@ -36,7 +48,7 @@ Writing to the chain costs gas. You pay that as the network fee shown at checkou
 
 - `contracts/src/RoMiddleEscrow.sol`: the contract.
 - `workflow/escrow-watch`: the Chainlink CRE workflow that reads open orders, checks Roblox and reports back. `main.ts` is the EVM version, `main-solana.ts` the Solana one (it reads the program's order index and writes one report per order).
-- `solana/programs/romiddle_escrow`: the same escrow as an Anchor program for Solana. `test_forwarder` is test-only: it calls the program the way Chainlink's forwarder does.
+- `solana/programs/romiddle_escrow`: the same escrow as an Anchor program for Solana. `test_forwarder` is test-only: it calls the program the way Chainlink's forwarder does. `local_forwarder` is the relay our own oracle reports through until Chainlink is live.
 
 ## Build it yourself
 
@@ -75,9 +87,9 @@ Solana workflow: `cre workflow simulate escrow-watch -T solana-simulation`.
 
 ## Where it runs
 
-BNB Chain testnet: [`0xA5F5CA781ffd049255D5A4390d06dd1114dFcF7f`](https://testnet.bscscan.com/address/0xA5F5CA781ffd049255D5A4390d06dd1114dFcF7f)
+BNB Chain testnet: [`0xcF7a543EbeEA07345297F223330055380bb8698B`](https://testnet.bscscan.com/address/0xcF7a543EbeEA07345297F223330055380bb8698B) (reports from our oracle)
 
-Solana devnet: program [`DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz`](https://explorer.solana.com/address/DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz?cluster=devnet). On devnet the program can still be upgraded; on mainnet it will be made final, so nobody can change its code.
+Solana devnet: program [`DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz`](https://explorer.solana.com/address/DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz?cluster=devnet), relay [`E1rw6k9dNPSyC3Nur4b7e8rSjWopyw7qC5jqtithkPTb`](https://explorer.solana.com/address/E1rw6k9dNPSyC3Nur4b7e8rSjWopyw7qC5jqtithkPTb?cluster=devnet). On devnet both can still be upgraded; on mainnet they will be made final, so nobody can change their code.
 
 Testnet only for now. Mainnet comes after an outside audit.
 

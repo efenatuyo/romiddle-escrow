@@ -3,7 +3,7 @@
   "schedule": "0 */10 * * * *",
   "chainSelectorName": "binance_smart_chain-testnet",
   "chainId": "97",
-  "escrowAddress": "0xA5F5CA781ffd049255D5A4390d06dd1114dFcF7f",
+  "escrowAddress": "0xcF7a543EbeEA07345297F223330055380bb8698B",
   "robloxInventoryBase": "https://inventory.roblox.com",
   "maxItemPages": 2,
   "maxFillerPages": 3,

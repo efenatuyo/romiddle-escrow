@@ -134,6 +134,17 @@ pub struct ChangeProposed {
     pub eta: i64,
 }
 
+#[event]
+pub struct ForwarderProposed {
+    pub program: Pubkey,
+    pub state: Pubkey,
+    pub eta: i64,
+}
+
+pub fn forwarder_pair_hash(program: &Pubkey, state: &Pubkey) -> [u8; 32] {
+    solana_keccak_hasher::hashv(&[b"RoMiddleEscrow:forwarder", program.as_ref(), state.as_ref()]).to_bytes()
+}
+
 #[program]
 pub mod romiddle_escrow {
     use super::*;
@@ -344,6 +355,27 @@ pub mod romiddle_escrow {
         c.pending_value = value;
         c.pending_eta = now()? + TIMELOCK;
         emit!(ChangeProposed { kind, value, eta: c.pending_eta });
+        Ok(())
+    }
+
+    pub fn propose_forwarder(ctx: Context<Admin>, program: Pubkey, state: Pubkey) -> Result<()> {
+        require!(program != Pubkey::default() && state != Pubkey::default(), EscrowError::BadTerms);
+        let c = &mut ctx.accounts.config;
+        c.pending_kind = KIND_FORWARDER_PAIR;
+        c.pending_value = forwarder_pair_hash(&program, &state);
+        c.pending_eta = now()? + TIMELOCK;
+        emit!(ForwarderProposed { program, state, eta: c.pending_eta });
+        Ok(())
+    }
+
+    pub fn apply_forwarder(ctx: Context<ApplyChange>, program: Pubkey, state: Pubkey) -> Result<()> {
+        let c = &mut ctx.accounts.config;
+        require!(c.pending_kind == KIND_FORWARDER_PAIR, EscrowError::NoPending);
+        require!(now()? >= c.pending_eta, EscrowError::TooEarly);
+        require!(forwarder_pair_hash(&program, &state) == c.pending_value, EscrowError::BadTerms);
+        c.forwarder_program = program;
+        c.forwarder_state = state;
+        c.pending_kind = 0;
         Ok(())
     }
 

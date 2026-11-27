@@ -9,6 +9,7 @@ skip-lint = true
 [programs.localnet]
 romiddle_escrow = "DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz"
 test_forwarder = "GBWZzz9ny1wcAQjUXZBx1aXHMrqAVt56jqJHrLZamJea"
+local_forwarder = "E1rw6k9dNPSyC3Nur4b7e8rSjWopyw7qC5jqtithkPTb"
 
 [provider]
 cluster = "localnet"

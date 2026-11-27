@@ -35,6 +35,7 @@ pub const KIND_FORWARDER_STATE: u8 = 4;
 pub const KIND_WORKFLOW_OWNER: u8 = 5;
 pub const KIND_WORKFLOW_ID: u8 = 6;
 pub const KIND_OWNER: u8 = 7;
+pub const KIND_FORWARDER_PAIR: u8 = 8;
 
 #[account]
 #[derive(InitSpace)]

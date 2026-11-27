@@ -32,6 +32,7 @@ solana-keypair = "3"
 solana-account = "4.3"
 solana-clock = "3.1"
 test_forwarder = { path = "../test_forwarder", features = ["no-entrypoint"] }
+local_forwarder = { path = "../local_forwarder", features = ["no-entrypoint"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
