@@ -1,0 +1,11 @@
+{
+  "mode": "local-simulation",
+  "schedule": "0 0 * * * *",
+  "chainSelectorName": "binance_smart_chain-testnet",
+  "chainId": "97",
+  "escrowAddress": "0x2b7fDc32f1591C018f87F6B3cf7ee4390077801F",
+  "robloxInventoryBase": "https://inventory.roblox.com",
+  "maxOrders": 30,
+  "maxItemPages": 3,
+  "maxFillerPages": 5
+}

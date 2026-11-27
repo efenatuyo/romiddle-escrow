@@ -1,0 +1,9 @@
+local-simulation:
+  rpcs:
+    - chain-name: binance_smart_chain-testnet
+      url: https://bsc-testnet-rpc.publicnode.com
+
+staging-settings:
+  rpcs:
+    - chain-name: binance_smart_chain-testnet
+      url: https://bsc-testnet-rpc.publicnode.com
