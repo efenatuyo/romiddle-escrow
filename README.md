@@ -68,4 +68,4 @@ Testnet only for now. Mainnet comes after an outside audit.
 
 ## License
 
-MIT
+All rights reserved. This code is here so you can see how the escrow works and check it against the deployed contract. It can't be used, copied or reused anywhere else. See [LICENSE](LICENSE).

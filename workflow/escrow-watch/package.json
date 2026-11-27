@@ -5,7 +5,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-  "license": "MIT",
+  "license": "UNLICENSED",
   "dependencies": {
     "@chainlink/cre-sdk": "^1.22.0",
     "viem": "2.54.2",
