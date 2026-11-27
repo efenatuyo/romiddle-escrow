@@ -60,7 +60,7 @@ forge install OpenZeppelin/openzeppelin-contracts@v5.4.0 --no-git
 forge build
 ```
 
-The build settings are in `foundry.toml`. They leave out the metadata hash, so you get the same bytecode we deployed. The contract file has its comments taken out; the Solana program and the workflow are published exactly as built, because their binaries depend on every line.
+The build settings are in `foundry.toml`. They leave out the metadata hash, so you get the same bytecode we deployed. Comments are taken out of all the code here. The contract still compiles to exactly the bytecode we deployed.
 
 Workflow (needs [Bun](https://bun.sh) and the [CRE CLI](https://docs.chain.link/cre)):
 
