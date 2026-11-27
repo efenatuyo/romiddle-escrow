@@ -7,3 +7,18 @@ staging-settings:
   rpcs:
     - chain-name: binance_smart_chain-testnet
       url: https://bsc-testnet-rpc.publicnode.com
+
+production-settings:
+  rpcs:
+    - chain-name: binance_smart_chain-testnet
+      url: https://bsc-testnet-rpc.publicnode.com
+
+solana-simulation:
+  rpcs:
+    - chain-name: solana-devnet
+      url: https://api.devnet.solana.com
+
+solana-devnet:
+  rpcs:
+    - chain-name: solana-devnet
+      url: https://api.devnet.solana.com

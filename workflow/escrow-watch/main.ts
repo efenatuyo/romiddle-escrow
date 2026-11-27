@@ -1,4 +1,4 @@
-import { CronCapability, EVMClient, HTTPClient, LAST_FINALIZED_BLOCK_NUMBER, Runner, TxStatus, bytesToHex, consensusIdenticalAggregation, encodeCallMsg, getNetwork, handler, prepareReportRequest, text, type NodeRuntime, type Runtime, } from '@chainlink/cre-sdk';
+import { CronCapability, EVMClient, LAST_FINALIZED_BLOCK_NUMBER, Runner, TxStatus, bytesToHex, consensusIdenticalAggregation, encodeCallMsg, getNetwork, handler, prepareReportRequest, type Runtime, } from '@chainlink/cre-sdk';
 
 import { decodeFunctionResult, encodeAbiParameters, encodeFunctionData, parseAbiParameters, zeroAddress, type Address, type Hex, } from 'viem';
 
@@ -6,9 +6,11 @@ import { z } from 'zod';
 
 import { escrowAbi } from './contracts/escrowAbi';
 
-import { FILLER_ABSENT, FILLER_UNKNOWN, ITEM_HAS, ITEM_NONE, ITEM_UNKNOWN, holdVerdict, itemVerdict, parseCollectiblesPage, parseItemsPage, type CollectiblesPage, type ItemsPage, } from './roblox';
-
 import { STATE_ACTIVE, STATE_DELIVERED, shouldReport } from './report';
+
+import { observeOrder } from './lookup';
+
+import { parseResult, slotOf, spendBudget, visitOrder } from './plan';
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
@@ -22,7 +24,10 @@ const shared = {
     chainId: z.string().regex(DECIMAL),
     escrowAddress: z.string().regex(ADDRESS),
     robloxInventoryBase: z.string().regex(ROBLOX_BASE),
-    maxOrders: z.number().int().min(1).max(40),
+    readPageSize: z.number().int().min(1).max(40),
+    chainReadBudget: z.number().int().min(2).max(15),
+    httpBudget: z.number().int().min(2).max(15),
+    slotSeconds: z.number().int().min(30).max(86400),
     maxItemPages: z.number().int().min(1).max(5),
     maxFillerPages: z.number().int().min(1).max(10),
     heartbeatHours: z.number().int().min(1).max(40),
@@ -42,74 +47,12 @@ type Observation = {
     filler: number;
 };
 
-function getPage(node: NodeRuntime<Config>, url: string): {
-    status: number;
-    body: string;
-} {
-    try {
-        const response = new HTTPClient().sendRequest(node, { url, method: 'GET' }).result();
-        return { status: response.statusCode, body: text(response) };
-    }
-    catch {
-        return { status: 0, body: '' };
-    }
-}
-
-function lookupItem(node: NodeRuntime<Config>, userId: string, assetId: string, uaid: string): number {
-    const base = `${node.config.robloxInventoryBase}/v1/users/${userId}/items/Asset/${assetId}?limit=100`;
-    const pages: ItemsPage[] = [];
-    let cursor: string | null = null;
-    for (let i = 0; i < node.config.maxItemPages; i++) {
-        const page = parseItemsPage(getPage(node, cursor ? `${base}&cursor=${encodeURIComponent(cursor)}` : base));
-        pages.push(page);
-        if (page.kind !== 'ok')
-            return ITEM_UNKNOWN;
-        if (page.uaids.includes(uaid))
-            return ITEM_HAS;
-        cursor = page.next;
-        if (cursor === null)
-            break;
-    }
-    return itemVerdict(pages, uaid, cursor !== null);
-}
-
-function lookupFiller(node: NodeRuntime<Config>, buyerId: string, assetId: string, uaid: string): number {
-    const at = lookupItem(node, buyerId, assetId, uaid);
-    if (at === ITEM_NONE)
-        return FILLER_ABSENT;
-    if (at !== ITEM_HAS)
-        return FILLER_UNKNOWN;
-    const base = `${node.config.robloxInventoryBase}/v1/users/${buyerId}/assets/collectibles?limit=100`;
-    const pages: CollectiblesPage[] = [];
-    let cursor: string | null = null;
-    for (let i = 0; i < node.config.maxFillerPages; i++) {
-        const page = parseCollectiblesPage(getPage(node, cursor ? `${base}&cursor=${encodeURIComponent(cursor)}` : base));
-        pages.push(page);
-        if (page.kind !== 'ok' || page.items.some((x) => x.uaid === uaid))
-            break;
-        cursor = page.next;
-        if (cursor === null)
-            break;
-    }
-    return holdVerdict(pages, uaid);
-}
-
-const observeOrder = (node: NodeRuntime<Config>, state: string, sellerId: string, buyerId: string, itemAssetId: string, itemUaid: string, fillerAssetId: string, fillerUaid: string): string => {
-    const seller = lookupItem(node, sellerId, itemAssetId, itemUaid);
-    const buyer = lookupItem(node, buyerId, itemAssetId, itemUaid);
-    let filler = FILLER_UNKNOWN;
-    const needFiller = (state === String(STATE_ACTIVE) && buyer === ITEM_HAS)
-        || (state === String(STATE_DELIVERED) && buyer !== ITEM_UNKNOWN);
-    if (needFiller)
-        filler = lookupFiller(node, buyerId, fillerAssetId, fillerUaid);
-    return `${seller},${buyer},${filler}`;
-};
-
 type OpenOrder = {
     id: Hex;
     state: number;
     fillerSeen: boolean;
     lastNoFillerAt: bigint;
+    notDeliveredSince: bigint;
     warranty: bigint;
     deliveredAt: bigint;
     sellerRobloxId: bigint;
@@ -120,16 +63,15 @@ type OpenOrder = {
     fillerUaid: bigint;
 };
 
-function readOpenOrders(runtime: Runtime<Config>, client: EVMClient): OpenOrder[] {
-    const reply = client.callContract(runtime, {
-        call: encodeCallMsg({
-            from: zeroAddress,
-            to: runtime.config.escrowAddress as Address,
-            data: encodeFunctionData({ abi: escrowAbi, functionName: 'openOrders', args: [0n, BigInt(runtime.config.maxOrders)] }),
-        }),
+function call(runtime: Runtime<Config>, client: EVMClient, data: Hex) {
+    return client.callContract(runtime, {
+        call: encodeCallMsg({ from: zeroAddress, to: runtime.config.escrowAddress as Address, data }),
         blockNumber: LAST_FINALIZED_BLOCK_NUMBER,
-    }).result();
-    const [ids, list] = decodeFunctionResult({ abi: escrowAbi, functionName: 'openOrders', data: bytesToHex(reply.data) });
+    });
+}
+
+function decodePage(data: Uint8Array): OpenOrder[] {
+    const [ids, list] = decodeFunctionResult({ abi: escrowAbi, functionName: 'openOrders', data: bytesToHex(data) });
     if (ids.length !== list.length)
         throw new Error('openOrders returned mismatched arrays');
     return ids.map((id, i) => ({
@@ -137,6 +79,7 @@ function readOpenOrders(runtime: Runtime<Config>, client: EVMClient): OpenOrder[
         state: Number(list[i].state),
         fillerSeen: Boolean(list[i].fillerSeen),
         lastNoFillerAt: BigInt(list[i].lastNoFillerAt),
+        notDeliveredSince: BigInt(list[i].notDeliveredSince),
         warranty: BigInt(list[i].warranty),
         deliveredAt: BigInt(list[i].deliveredAt),
         sellerRobloxId: BigInt(list[i].sellerRobloxId),
@@ -148,15 +91,33 @@ function readOpenOrders(runtime: Runtime<Config>, client: EVMClient): OpenOrder[
     }));
 }
 
-function parseCodes(value: string): {
-    seller: number;
-    buyer: number;
-    filler: number;
-} | null {
-    const m = /^([0-2]),([0-2]),([0-3])$/.exec(value);
-    if (!m)
-        return null;
-    return { seller: Number(m[1]), buyer: Number(m[2]), filler: Number(m[3]) };
+function readOpenOrders(runtime: Runtime<Config>, client: EVMClient, slot: bigint): OpenOrder[] {
+    const cfg = runtime.config;
+    const countReply = call(runtime, client, encodeFunctionData({ abi: escrowAbi, functionName: 'openCount' })).result();
+    const count = decodeFunctionResult({ abi: escrowAbi, functionName: 'openCount', data: bytesToHex(countReply.data) }) as bigint;
+    const size = BigInt(cfg.readPageSize);
+    const pages = (count + size - 1n) / size;
+    if (pages === 0n)
+        return [];
+    const maxPages = BigInt(cfg.chainReadBudget - 1);
+    const readable = pages < maxPages ? pages : maxPages;
+    const first = pages > readable ? slot % pages : 0n;
+    const pending: ReturnType<typeof call>[] = [];
+    for (let i = 0n; i < readable; i++) {
+        const offset = ((first + i) % pages) * size;
+        pending.push(call(runtime, client, encodeFunctionData({ abi: escrowAbi, functionName: 'openOrders', args: [offset, size] })));
+    }
+    const seen = new Set<string>();
+    const out: OpenOrder[] = [];
+    for (const p of pending) {
+        for (const o of decodePage(p.result().data)) {
+            if (seen.has(o.id))
+                continue;
+            seen.add(o.id);
+            out.push(o);
+        }
+    }
+    return out;
 }
 
 const onCron = (runtime: Runtime<Config>): string => {
@@ -166,32 +127,31 @@ const onCron = (runtime: Runtime<Config>): string => {
         throw new Error(`Unknown chain selector name: ${cfg.chainSelectorName}`);
     const client = new EVMClient(network.chainSelector.selector);
     const observedAt = BigInt(Math.floor(runtime.now().getTime() / 1000));
-    const orders = readOpenOrders(runtime, client).filter((o) => {
+    const slot = slotOf(observedAt, cfg.slotSeconds);
+    const orders = readOpenOrders(runtime, client, slot).filter((o) => {
         if (o.state === STATE_ACTIVE)
             return true;
         return o.state === STATE_DELIVERED && observedAt <= o.deliveredAt + o.warranty;
     });
-    const pending = orders.map((o) => runtime.runInNodeMode(observeOrder, consensusIdenticalAggregation<string>())(String(o.state), o.sellerRobloxId.toString(), o.buyerRobloxId.toString(), o.itemAssetId.toString(), o.itemUaid.toString(), o.fillerAssetId.toString(), o.fillerUaid.toString()));
-    const observations: Observation[] = [];
-    let skipped = 0;
-    pending.forEach((p, i) => {
-        let codes: ReturnType<typeof parseCodes> = null;
+    const looked = spendBudget(visitOrder(orders, slot), cfg.httpBudget, cfg, (o, allowance) => {
         try {
-            codes = parseCodes(p.result());
+            const value = runtime.runInNodeMode(observeOrder, consensusIdenticalAggregation<string>())(String(o.state), o.sellerRobloxId.toString(), o.buyerRobloxId.toString(), o.itemAssetId.toString(), o.itemUaid.toString(), o.fillerAssetId.toString(), o.fillerUaid.toString(), String(allowance)).result();
+            return parseResult(value);
         }
         catch (e) {
-            runtime.log(`order ${orders[i].id}: no consensus this run (${String(e)})`);
+            runtime.log(`order ${o.id}: no consensus this run (${String(e)})`);
+            return null;
         }
-        if (!codes) {
-            skipped += 1;
-            return;
-        }
-        if (!shouldReport(orders[i], codes, observedAt, BigInt(cfg.heartbeatHours) * 3600n)) {
-            skipped += 1;
-            return;
-        }
-        observations.push({ orderId: orders[i].id, ...codes });
     });
+    const observations: Observation[] = [];
+    let skipped = orders.length - looked.length;
+    for (const { order, codes } of looked) {
+        if (!codes || !shouldReport(order, codes, observedAt, BigInt(cfg.heartbeatHours) * 3600n)) {
+            skipped += 1;
+            continue;
+        }
+        observations.push({ orderId: order.id, ...codes });
+    }
     for (const ob of observations) {
         runtime.log(`order ${ob.orderId}: seller=${ob.seller} buyer=${ob.buyer} filler=${ob.filler}`);
     }
@@ -199,6 +159,7 @@ const onCron = (runtime: Runtime<Config>): string => {
         mode: cfg.mode,
         observedAt: observedAt.toString(),
         openOrders: orders.length,
+        looked: looked.length,
         observed: observations.length,
         skipped,
     };

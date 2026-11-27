@@ -4,6 +4,8 @@ export const ITEM_HAS = 1;
 
 export const ITEM_NONE = 2;
 
+export const ITEM_HIDDEN = 3;
+
 export const FILLER_UNKNOWN = 0;
 
 export const FILLER_ABSENT = 1;
@@ -17,8 +19,14 @@ export type Page = {
     body: string;
 };
 
+export type LookupError = 'error';
+
+export const ERROR: LookupError = 'error';
+
 export type ItemsPage = {
-    kind: 'unreadable';
+    kind: 'error';
+} | {
+    kind: 'hidden';
 } | {
     kind: 'ok';
     uaids: string[];
@@ -26,7 +34,9 @@ export type ItemsPage = {
 };
 
 export type CollectiblesPage = {
-    kind: 'unreadable';
+    kind: 'error';
+} | {
+    kind: 'hidden';
 } | {
     kind: 'ok';
     items: {
@@ -58,6 +68,21 @@ function parseJson(body: string): unknown {
     }
 }
 
+export function isHiddenAnswer(page: Page): boolean {
+    if (page.status !== 403 && page.status !== 400)
+        return false;
+    const json = parseJson(page.body);
+    if (!json || typeof json !== 'object' || Array.isArray(json))
+        return false;
+    const errors = (json as Record<string, unknown>).errors;
+    if (!Array.isArray(errors) || errors.length !== 1 || !errors[0] || typeof errors[0] !== 'object')
+        return false;
+    const e = errors[0] as Record<string, unknown>;
+    if (page.status === 403)
+        return e.code === 11;
+    return e.code === 1 && e.field === 'userId';
+}
+
 function cursorOf(obj: Record<string, unknown>): string | null | undefined {
     const c = obj.nextPageCursor;
     if (c === null || c === undefined || c === '')
@@ -69,23 +94,23 @@ function cursorOf(obj: Record<string, unknown>): string | null | undefined {
 
 export function parseItemsPage(page: Page): ItemsPage {
     if (page.status !== 200)
-        return { kind: 'unreadable' };
+        return isHiddenAnswer(page) ? { kind: 'hidden' } : { kind: 'error' };
     const json = parseJson(page.body);
     if (!json || typeof json !== 'object' || Array.isArray(json))
-        return { kind: 'unreadable' };
+        return { kind: 'error' };
     const obj = json as Record<string, unknown>;
     if (!Array.isArray(obj.data))
-        return { kind: 'unreadable' };
+        return { kind: 'error' };
     const next = cursorOf(obj);
     if (next === undefined)
-        return { kind: 'unreadable' };
+        return { kind: 'error' };
     const uaids: string[] = [];
     for (const row of obj.data) {
         if (!row || typeof row !== 'object')
-            return { kind: 'unreadable' };
+            return { kind: 'error' };
         const id = idString((row as Record<string, unknown>).instanceId);
         if (id === null)
-            return { kind: 'unreadable' };
+            return { kind: 'error' };
         uaids.push(id);
     }
     return { kind: 'ok', uaids, next };
@@ -93,44 +118,47 @@ export function parseItemsPage(page: Page): ItemsPage {
 
 export function parseCollectiblesPage(page: Page): CollectiblesPage {
     if (page.status !== 200)
-        return { kind: 'unreadable' };
+        return isHiddenAnswer(page) ? { kind: 'hidden' } : { kind: 'error' };
     const json = parseJson(page.body);
     if (!json || typeof json !== 'object' || Array.isArray(json))
-        return { kind: 'unreadable' };
+        return { kind: 'error' };
     const obj = json as Record<string, unknown>;
     if (!Array.isArray(obj.data))
-        return { kind: 'unreadable' };
+        return { kind: 'error' };
     const next = cursorOf(obj);
     if (next === undefined)
-        return { kind: 'unreadable' };
+        return { kind: 'error' };
     const items: {
         uaid: string;
         onHold: boolean | null;
     }[] = [];
     for (const row of obj.data) {
         if (!row || typeof row !== 'object')
-            return { kind: 'unreadable' };
+            return { kind: 'error' };
         const r = row as Record<string, unknown>;
         const id = idString(r.userAssetId);
         if (id === null)
-            return { kind: 'unreadable' };
+            return { kind: 'error' };
         items.push({ uaid: id, onHold: typeof r.isOnHold === 'boolean' ? r.isOnHold : null });
     }
     return { kind: 'ok', items, next };
 }
 
-export function itemVerdict(pages: ItemsPage[], uaid: string, morePagesLeft: boolean): number {
-    for (const p of pages)
-        if (p.kind !== 'ok')
-            return ITEM_UNKNOWN;
+export function itemVerdict(pages: ItemsPage[], uaid: string, morePagesLeft: boolean): number | LookupError {
+    if (pages.some((p) => p.kind === 'error'))
+        return ERROR;
+    if (pages.some((p) => p.kind === 'hidden'))
+        return ITEM_HIDDEN;
     for (const p of pages)
         if (p.kind === 'ok' && p.uaids.includes(uaid))
             return ITEM_HAS;
     return morePagesLeft ? ITEM_UNKNOWN : ITEM_NONE;
 }
 
-export function holdVerdict(pages: CollectiblesPage[], uaid: string): number {
+export function holdVerdict(pages: CollectiblesPage[], uaid: string): number | LookupError {
     for (const p of pages) {
+        if (p.kind === 'error')
+            return ERROR;
         if (p.kind !== 'ok')
             return FILLER_UNKNOWN;
         const hit = p.items.find((i) => i.uaid === uaid);

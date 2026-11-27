@@ -1,0 +1,16 @@
+{
+  "mode": "local-simulation",
+  "schedule": "0 */10 * * * *",
+  "solanaChainSelectorName": "solana-devnet",
+  "programId": "DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz",
+  "networkId": 1,
+  "robloxInventoryBase": "https://inventory.roblox.com",
+  "maxItemPages": 2,
+  "maxFillerPages": 3,
+  "heartbeatHours": 12,
+  "forwarderProgramId": "CXsKEJcs25TQEYU2e5jZ8QTPE3ffMLZhH6BWHrdcCCB5",
+  "forwarderState": "8QoomCQyPSkJ8WopJbX9B4HyvrFzziwvJdU8hZE6DCr9",
+  "slotSeconds": 600,
+  "httpBudget": 15,
+  "chainReadBudget": 15
+}

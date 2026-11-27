@@ -13,7 +13,7 @@ When you buy from a seller, your payment doesn't go to us or to the seller. It g
    - The copy is in your inventory: delivered.
    - Still with the seller (seen twice, 30 minutes apart): you get refunded.
    - Gone from both: you get refunded and the seller is flagged.
-   - It left the seller but your inventory went private: the seller gets paid after 30 minutes.
+   - It left the seller but your inventory went private (or your account is gone): the seller gets paid after 30 minutes. This only counts when Roblox itself answers that your inventory is private. If Roblox doesn't answer, nothing is written for that order.
 5. With no warranty, the seller is paid as soon as delivery is confirmed. With a warranty (1, 3 or 7 days), the seller is paid when it ends.
 
 Refunds lose only the network fee.
@@ -24,16 +24,19 @@ Only Roblox reversing the trade. When Roblox reverses a trade, the item goes bac
 
 It doesn't cover a hacked or banned account, or you selling the item. If your inventory is private, nothing can be proven and the seller is paid when the warranty ends.
 
+The exact copy also counts if it shows up in the seller's inventory again before the warranty ends (seen twice, 30 minutes apart): you get your money back and the seller is flagged. That catches a reversal even if the seller handed your small item back first. Sellers see each copy's UAID and the date it's safe in their dashboard, and they're told not to take it back in any trade until then.
+
 ## Checks and fees
 
-Every open order is checked once an hour. Something new gets written to the contract right away, at the next hourly check. If nothing changed, nothing is written, except one "still fine" note every 12 hours during a warranty, because a reversal only counts if your small item was seen missing within the last 44 hours.
+The workflow runs every 10 minutes. Chainlink allows 15 Roblox requests per run, so each run checks as many orders as fit: orders waiting for delivery first, then orders in their warranty, taking turns so every order is seen regularly. An order whose requests don't all get a clean answer is skipped for that run, never reported half-read. Something new gets written to the contract right away. If nothing changed, nothing is written, except one "still fine" note every 12 hours during a warranty, because a reversal only counts if your small item was seen missing within the last 44 hours.
 
 Writing to the chain costs gas. You pay that as the network fee shown at checkout, so the price you see already covers the whole order.
 
 ## What's here
 
 - `contracts/src/RoMiddleEscrow.sol`: the contract.
-- `workflow/escrow-watch`: the Chainlink CRE workflow that reads open orders, checks Roblox and reports back.
+- `workflow/escrow-watch`: the Chainlink CRE workflow that reads open orders, checks Roblox and reports back. `main.ts` is the EVM version, `main-solana.ts` the Solana one (it reads the program's order index and writes one report per order).
+- `solana/programs/romiddle_escrow`: the same escrow as an Anchor program for Solana. `test_forwarder` is test-only: it calls the program the way Chainlink's forwarder does.
 
 ## Build it yourself
 
@@ -45,7 +48,7 @@ forge install OpenZeppelin/openzeppelin-contracts@v5.4.0 --no-git
 forge build
 ```
 
-The build settings are in `foundry.toml`. They leave out the metadata hash, so you get the same bytecode we deployed.
+The build settings are in `foundry.toml`. They leave out the metadata hash, so you get the same bytecode we deployed. The contract file has its comments taken out; the Solana program and the workflow are published exactly as built, because their binaries depend on every line.
 
 Workflow (needs [Bun](https://bun.sh) and the [CRE CLI](https://docs.chain.link/cre)):
 
@@ -60,9 +63,21 @@ cre workflow simulate escrow-watch --target local-simulation --non-interactive -
 
 The simulation reads the open orders from the testnet contract and checks them against Roblox for real. It doesn't write anything.
 
+Solana program (needs the Solana CLI and Anchor 1.2):
+
+```
+cd solana
+cargo test           # builds the program and runs the LiteSVM tests
+cargo-build-sbf --manifest-path programs/romiddle_escrow/Cargo.toml --sbf-out-dir target/deploy
+```
+
+Solana workflow: `cre workflow simulate escrow-watch -T solana-simulation`.
+
 ## Where it runs
 
-BNB Chain testnet: [`0x86A4A1ffD071B828198a94333be8fFf8E6657187`](https://testnet.bscscan.com/address/0x86A4A1ffD071B828198a94333be8fFf8E6657187)
+BNB Chain testnet: [`0xA5F5CA781ffd049255D5A4390d06dd1114dFcF7f`](https://testnet.bscscan.com/address/0xA5F5CA781ffd049255D5A4390d06dd1114dFcF7f)
+
+Solana devnet: program [`DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz`](https://explorer.solana.com/address/DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz?cluster=devnet). On devnet the program can still be upgraded; on mainnet it will be made final, so nobody can change its code.
 
 Testnet only for now. Mainnet comes after an outside audit.
 

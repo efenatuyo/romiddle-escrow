@@ -1,13 +1,16 @@
 {
   "mode": "production",
-  "schedule": "0 0 * * * *",
+  "schedule": "0 */10 * * * *",
   "chainSelectorName": "binance_smart_chain-testnet",
   "chainId": "97",
-  "escrowAddress": "0x86A4A1ffD071B828198a94333be8fFf8E6657187",
+  "escrowAddress": "0xA5F5CA781ffd049255D5A4390d06dd1114dFcF7f",
   "robloxInventoryBase": "https://inventory.roblox.com",
-  "maxOrders": 30,
-  "maxItemPages": 3,
-  "maxFillerPages": 5,
+  "maxItemPages": 2,
+  "maxFillerPages": 3,
   "gasLimit": "2500000",
-  "heartbeatHours": 12
+  "heartbeatHours": 12,
+  "slotSeconds": 600,
+  "httpBudget": 15,
+  "chainReadBudget": 15,
+  "readPageSize": 30
 }

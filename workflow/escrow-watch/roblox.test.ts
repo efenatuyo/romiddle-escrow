@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 
-import { FILLER_BACK_HELD, FILLER_BACK_UNHELD, FILLER_UNKNOWN, ITEM_HAS, ITEM_NONE, ITEM_UNKNOWN, holdVerdict, idString, itemVerdict, parseCollectiblesPage, parseItemsPage, } from './roblox';
+import { ERROR, FILLER_BACK_HELD, FILLER_BACK_UNHELD, FILLER_UNKNOWN, ITEM_HAS, ITEM_HIDDEN, ITEM_NONE, ITEM_UNKNOWN, holdVerdict, idString, itemVerdict, parseCollectiblesPage, parseItemsPage, } from './roblox';
 
 const SELLER_HAS = '{"previousPageCursor":null,"nextPageCursor":null,"data":[{"id":1193534,"name":"Halloween Lorebook One","type":"Asset","instanceId":314736}]}';
 
 const EMPTY = '{"previousPageCursor":null,"nextPageCursor":null,"data":[]}';
 
 const PRIVATE = '{"errors":[{"code":11,"message":"You don\'t have permissions to view the specified user\'s inventory."}]}';
+
+const NO_USER = '{"errors":[{"code":1,"message":"The specified user does not exist!","field":"userId"}]}';
 
 const COLLECTIBLES = '{"previousPageCursor":null,"nextPageCursor":"13176071_1_376f315f3a034be6cd8887eb6ae96607","data":[{"userAssetId":314736,"serialNumber":null,"assetId":1193534,"name":"Halloween Lorebook One","recentAveragePrice":11080,"originalPrice":15,"assetStock":1179,"buildersClubMembershipType":"None","isOnHold":false}]}';
 
@@ -37,9 +39,15 @@ describe('direct item endpoint', () => {
     test('an empty inventory for that item means NONE', () => {
         expect(itemVerdict([parseItemsPage({ status: 200, body: EMPTY })], '314736', false)).toBe(ITEM_NONE);
     });
-    test('private, errors and garbage prove nothing', () => {
+    test('private and deleted accounts are HIDDEN: Roblox answered, the user hides it', () => {
+        expect(itemVerdict([parseItemsPage({ status: 403, body: PRIVATE })], '314736', false)).toBe(ITEM_HIDDEN);
+        expect(itemVerdict([parseItemsPage({ status: 400, body: NO_USER })], '314736', false)).toBe(ITEM_HIDDEN);
+    });
+    test('errors and garbage are ERROR, never HIDDEN (audit 2026-11-27)', () => {
         for (const p of [
-            { status: 403, body: PRIVATE },
+            { status: 403, body: '' },
+            { status: 403, body: '{"errors":[{"code":0,"message":"Token Validation Failed"}]}' },
+            { status: 400, body: '{"errors":[{"code":1,"message":"bad asset","field":"assetId"}]}' },
             { status: 429, body: '{"errors":[{"code":0,"message":"Too many requests"}]}' },
             { status: 500, body: '' },
             { status: 0, body: '' },
@@ -49,8 +57,12 @@ describe('direct item endpoint', () => {
             { status: 200, body: '{"nextPageCursor":null,"data":[{"instanceId":"abc"}]}' },
             { status: 200, body: '{"nextPageCursor":"bad cursor with spaces","data":[]}' },
         ]) {
-            expect(itemVerdict([parseItemsPage(p)], '314736', false)).toBe(ITEM_UNKNOWN);
+            expect(itemVerdict([parseItemsPage(p)], '314736', false)).toBe(ERROR);
         }
+    });
+    test('one failed page spoils the whole lookup', () => {
+        const ok = parseItemsPage({ status: 200, body: EMPTY });
+        expect(itemVerdict([ok, parseItemsPage({ status: 500, body: '' })], '314736', false)).toBe(ERROR);
     });
     test('unread pages make a miss UNKNOWN, never NONE', () => {
         const page = parseItemsPage({ status: 200, body: EMPTY });
@@ -72,9 +84,10 @@ describe('collectibles hold', () => {
         const odd = parseCollectiblesPage({ status: 200, body: COLLECTIBLES.replace('"isOnHold":false', '"isOnHold":"false"') });
         expect(holdVerdict([odd], '314736')).toBe(FILLER_UNKNOWN);
     });
-    test('not found, private or broken is UNKNOWN', () => {
+    test('not found or private is UNKNOWN; a broken answer is ERROR', () => {
         expect(holdVerdict([parseCollectiblesPage({ status: 200, body: COLLECTIBLES })], '1')).toBe(FILLER_UNKNOWN);
         expect(holdVerdict([parseCollectiblesPage({ status: 403, body: PRIVATE })], '314736')).toBe(FILLER_UNKNOWN);
-        expect(holdVerdict([parseCollectiblesPage({ status: 200, body: '{}' })], '314736')).toBe(FILLER_UNKNOWN);
+        expect(holdVerdict([parseCollectiblesPage({ status: 200, body: '{}' })], '314736')).toBe(ERROR);
+        expect(holdVerdict([parseCollectiblesPage({ status: 503, body: '' })], '314736')).toBe(ERROR);
     });
 });

@@ -1,0 +1,12 @@
+{
+  "name": "RoMiddle Escrow",
+  "project_url": "https://romiddle.store",
+  "contacts": [
+    "email:support@romiddle.store",
+    "link:https://romiddle.store"
+  ],
+  "policy": "https://github.com/efenatuyo/romiddle-escrow/blob/main/SECURITY.md",
+  "preferred_languages": ["en"],
+  "source_code": "https://github.com/efenatuyo/romiddle-escrow",
+  "version": "0.1.0"
+}

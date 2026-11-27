@@ -15,3 +15,30 @@ staging-settings:
     workflow-path: "./main.ts"
     config-path: "./config.staging.json"
     secrets-path: ""
+
+production-settings:
+  user-workflow:
+    workflow-name: "escrow-watch-production"
+    deployment-registry: "private"
+  workflow-artifacts:
+    workflow-path: "./main.ts"
+    config-path: "./config.production.json"
+    secrets-path: ""
+
+solana-simulation:
+  user-workflow:
+    workflow-name: "escrow-watch-sol-simulation"
+    deployment-registry: "private"
+  workflow-artifacts:
+    workflow-path: "./main-solana.ts"
+    config-path: "./config.solana-simulation.json"
+    secrets-path: ""
+
+solana-devnet:
+  user-workflow:
+    workflow-name: "escrow-watch-sol-devnet"
+    deployment-registry: "private"
+  workflow-artifacts:
+    workflow-path: "./main-solana.ts"
+    config-path: "./config.solana-devnet.json"
+    secrets-path: ""

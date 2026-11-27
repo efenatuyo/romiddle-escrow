@@ -1,0 +1,20 @@
+skip_local_validator = true
+
+[toolchain]
+
+[features]
+resolution = true
+skip-lint = true
+
+[programs.localnet]
+romiddle_escrow = "DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz"
+test_forwarder = "GBWZzz9ny1wcAQjUXZBx1aXHMrqAVt56jqJHrLZamJea"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "cargo test"
+
+[hooks]
