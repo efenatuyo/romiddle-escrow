@@ -6,6 +6,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {Clones} from "@openzeppelin/contracts/proxy/Clones.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
@@ -68,6 +69,9 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
         "Terms(bytes32 ref,address token,uint256 price,uint256 fee,uint256 refundFee,address seller,address buyer,uint64 sellerRobloxId,uint64 buyerRobloxId,uint64 itemAssetId,uint64 itemUaid,uint64 fillerAssetId,uint64 fillerUaid,uint32 warranty,uint64 payBy)"
     );
 
+    bytes32 private constant DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+
     enum State {
         None,
         Active,
@@ -78,6 +82,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
     }
 
     struct Order {
+
         State state;
         bool fillerSeen;
         bool flagged;
@@ -85,16 +90,19 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
         uint64 fundedAt;
         uint64 deliveredAt;
         uint64 lastObservedAt;
+
         uint64 privateSince;
         uint64 notDeliveredSince;
         uint64 goneSince;
         uint64 lastNoFillerAt;
+
         address token;
         uint64 sellerRobloxId;
         address seller;
         uint64 buyerRobloxId;
         address buyer;
         uint64 itemAssetId;
+
         uint128 price;
         uint128 fee;
         uint128 refundFee;
@@ -113,6 +121,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
     uint8 public constant ITEM_UNKNOWN = 0;
     uint8 public constant ITEM_HAS = 1;
     uint8 public constant ITEM_NONE = 2;
+
     uint8 public constant ITEM_HIDDEN = 3;
 
     uint8 public constant FILLER_UNKNOWN = 0;
@@ -136,6 +145,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
     uint64 public constant MAX_FUTURE_SKEW = 10 minutes;
     uint64 public constant TIMELOCK = 2 days;
     uint256 public constant PAY_GAS = 50_000;
+
     uint256 public constant MIN_GAS_PER_OBSERVATION = 250_000;
 
     enum Param {
@@ -162,8 +172,10 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
 
     mapping(bytes32 => Order) private _orders;
     mapping(Param => Pending) public pending;
+
     mapping(address => mapping(address => uint256)) public claimable;
     mapping(address => uint256) public totalClaimable;
+
     mapping(address => uint256) public totalEscrowed;
 
     bytes32[] private _open;
@@ -178,6 +190,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
     event SellerFlagged(bytes32 indexed orderId, uint64 sellerRobloxId, uint8 reason);
     event Expired(bytes32 indexed orderId, uint256 refunded);
     event StraySent(bytes32 indexed orderId, address token, uint256 amount);
+    event ForeignSwept(bytes32 indexed orderId, uint256 indexed sourceChainId, address token, uint256 amount);
     event PayoutQueued(address indexed to, address indexed token, uint256 amount);
     event Claimed(address indexed to, address indexed token, uint256 amount);
     event Paused(bool paused);
@@ -273,6 +286,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
         o.token = t.token;
         o.seller = t.seller;
         o.buyer = t.buyer;
+
         o.price = uint128(t.price);
         o.fee = uint128(t.fee);
         o.refundFee = uint128(t.refundFee);
@@ -316,8 +330,26 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
         emit StraySent(orderId, token, amount);
     }
 
+    function sweepForeign(uint256 sourceChainId, Terms calldata t, address token) external nonReentrant returns (bytes32 orderId) {
+        if (sourceChainId == block.chainid) revert WrongTarget();
+        if (t.buyer == address(0)) revert BadTerms();
+        orderId = foreignOrderIdOf(sourceChainId, t);
+        if (_orders[orderId].state != State.None) revert OrderExists();
+        uint256 amount = _pullFromBox(orderId, token);
+        if (amount != 0) _pay(token, t.buyer, amount);
+        emit ForeignSwept(orderId, sourceChainId, token, amount);
+    }
+
+    function foreignOrderIdOf(uint256 chainId, Terms calldata t) public view returns (bytes32) {
+        bytes32 domain = keccak256(
+            abi.encode(DOMAIN_TYPEHASH, keccak256(bytes("RoMiddleEscrow")), keccak256(bytes("1")), chainId, address(this))
+        );
+        return MessageHashUtils.toTypedDataHash(domain, keccak256(abi.encode(TERMS_TYPEHASH, t)));
+    }
+
     function onReport(bytes calldata metadata, bytes calldata report) external nonReentrant {
         if (msg.sender != forwarder) revert NotForwarder();
+
         if (metadata.length < 62) revert BadMetadata();
         bytes32 id = bytes32(metadata[0:32]);
         address author = address(bytes20(metadata[42:62]));
@@ -330,12 +362,14 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
         if (observedAt > block.timestamp + MAX_FUTURE_SKEW) revert FutureObservation();
 
         for (uint256 i = 0; i < obs.length; ++i) {
+
             if (gasleft() < MIN_GAS_PER_OBSERVATION) break;
             _observe(obs[i], observedAt);
         }
     }
 
     function _observe(Observation memory ob, uint64 at) private {
+
         if (ob.seller > ITEM_HIDDEN || ob.buyer > ITEM_HIDDEN || ob.filler > FILLER_BACK_UNHELD) return;
         Order storage o = _orders[ob.orderId];
         if (o.state != State.Active && o.state != State.Delivered) return;
@@ -351,6 +385,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
             _deliver(id, o, at, ob.filler);
             return;
         }
+
         if (ob.seller == ITEM_NONE && ob.buyer == ITEM_HIDDEN) {
             o.notDeliveredSince = 0;
             o.goneSince = 0;
@@ -366,6 +401,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
 
         if (ob.seller == ITEM_HAS) {
             o.goneSince = 0;
+
             if (o.notDeliveredSince == 0) {
                 o.notDeliveredSince = at;
             } else if (at - o.notDeliveredSince >= NOT_DELIVERED_CONFIRM) {
@@ -374,6 +410,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
             return;
         }
         o.notDeliveredSince = 0;
+
         bool sellerUnreadable = ob.seller == ITEM_UNKNOWN || ob.seller == ITEM_HIDDEN;
         bool gone = ob.buyer == ITEM_NONE
             && (ob.seller == ITEM_NONE || (sellerUnreadable && at >= o.fundedAt + SELLER_UNREADABLE_AFTER));
@@ -390,6 +427,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
 
     function _observeWarranty(Observation memory ob, Order storage o, uint64 at) private {
         if (at > o.deliveredAt + o.warranty) return;
+
         if (ob.seller == ITEM_HAS && ob.buyer != ITEM_HAS) {
             if (o.notDeliveredSince == 0) {
                 o.notDeliveredSince = at;
@@ -410,6 +448,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
             return;
         }
         if (ob.filler == FILLER_BACK_UNHELD) {
+
             if (ob.buyer == ITEM_NONE && o.lastNoFillerAt != 0 && at - o.lastNoFillerAt < FILLER_GAP_MAX) {
                 _refund(ob.orderId, o, REASON_REVERSED, true);
             } else {
@@ -420,6 +459,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
 
     function _deliver(bytes32 id, Order storage o, uint64 at, uint8 filler) private {
         o.deliveredAt = at;
+
         o.notDeliveredSince = 0;
         o.goneSince = 0;
         o.privateSince = 0;
@@ -499,6 +539,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
 
     function _send(address token, address to, uint256 amount, uint256 gasLimit) private returns (bool ok) {
         if (token == address(0)) {
+
             assembly ("memory-safe") {
                 ok := call(gasLimit, to, amount, 0, 0, 0, 0)
             }
@@ -524,6 +565,7 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
         if (t.warranty != 0 && t.warranty != 1 days && t.warranty != 3 days && t.warranty != 7 days) revert BadTerms();
         if (t.itemUaid == 0 || t.fillerUaid == 0 || t.sellerRobloxId == 0 || t.buyerRobloxId == 0) revert BadTerms();
         if (t.itemAssetId == 0 || t.fillerAssetId == 0) revert BadTerms();
+
         if (t.itemUaid == t.fillerUaid || t.sellerRobloxId == t.buyerRobloxId) revert BadTerms();
     }
 
@@ -534,6 +576,8 @@ contract RoMiddleEscrow is IReceiver, EIP712, Ownable2Step, ReentrancyGuard {
 
     function propose(Param param, bytes32 value) external onlyOwner {
         if (param != Param.WorkflowId && value == bytes32(0)) revert ZeroAddress();
+
+        if (param != Param.WorkflowId && uint256(value) >> 160 != 0) revert BadTerms();
         uint64 eta = uint64(block.timestamp) + TIMELOCK;
         pending[param] = Pending(value, eta);
         emit ParamProposed(param, value, eta);

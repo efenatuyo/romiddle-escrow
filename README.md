@@ -87,11 +87,24 @@ Solana workflow: `cre workflow simulate escrow-watch -T solana-simulation`.
 
 ## Where it runs
 
+Mainnet, the same address on all three networks:
+[`0x4618783B7B303ACc3F88B1ce52aC54F52ab233Dd`](https://etherscan.io/address/0x4618783B7B303ACc3F88B1ce52aC54F52ab233Dd)
+on Ethereum, [BNB Chain](https://bscscan.com/address/0x4618783B7B303ACc3F88B1ce52aC54F52ab233Dd)
+and [Avalanche C-Chain](https://snowtrace.io/address/0x4618783B7B303ACc3F88B1ce52aC54F52ab233Dd).
+It takes ETH, USDT and USDC on Ethereum, BNB, USDT and USDC on BNB Chain, and AVAX,
+USDT and USDC on Avalanche. This is v2: it also sends back a payment made on the
+wrong one of these three networks (`sweepForeign`). v1 at
+`0x3F8eCD78eF874Edf838c6eE3Af7362974e5Cc4b1` never took an order and is retired.
+
 BNB Chain testnet: [`0xcF7a543EbeEA07345297F223330055380bb8698B`](https://testnet.bscscan.com/address/0xcF7a543EbeEA07345297F223330055380bb8698B) (reports from our oracle)
 
-Solana devnet: program [`DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz`](https://explorer.solana.com/address/DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz?cluster=devnet), relay [`E1rw6k9dNPSyC3Nur4b7e8rSjWopyw7qC5jqtithkPTb`](https://explorer.solana.com/address/E1rw6k9dNPSyC3Nur4b7e8rSjWopyw7qC5jqtithkPTb?cluster=devnet). On devnet both can still be upgraded; on mainnet they will be made final, so nobody can change their code.
+Solana devnet only: program [`DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz`](https://explorer.solana.com/address/DkV2kEcTwyJE2CPt1XwfsqZRYLyCKm3HMdzfWGo9ktcz?cluster=devnet), relay [`E1rw6k9dNPSyC3Nur4b7e8rSjWopyw7qC5jqtithkPTb`](https://explorer.solana.com/address/E1rw6k9dNPSyC3Nur4b7e8rSjWopyw7qC5jqtithkPTb?cluster=devnet). On devnet both can still be upgraded; on mainnet they will be made final, so nobody can change their code.
 
-Testnet only for now. Mainnet comes after an outside audit.
+## Security review
+
+[AUDIT.md](AUDIT.md) is our own review of the contract, the server that signs
+orders and the oracle: every finding, what changed, the tests, and the risks
+that remain. It is not an outside audit.
 
 ## License
 
